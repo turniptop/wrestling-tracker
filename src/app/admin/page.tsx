@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { InviteForm, ResetButton } from "@/components/Forms";
+import { InviteForm, ResetButton, CleanupButton } from "@/components/Forms";
 import { getViewer, isAdmin } from "@/lib/session";
 import { listUsers, getSettings } from "@/lib/store";
 import { setRoleAction, removeUserAction, settingsAction } from "../actions";
@@ -48,6 +48,7 @@ export default async function Admin() {
         <h2>Invite someone</h2>
         <InviteForm />
       </section>
+      <section className="card"><h2>Storage</h2><p style={{ margin: "0 0 10px", color: "var(--mute)" }}>Deletes photos that are no longer attached to any bout (leftovers from deleted bouts or repeated imports).</p><CleanupButton /></section>
       <section className="card"><h2>Import from the old tracker</h2><p style={{ margin: "0 0 10px", color: "var(--mute)" }}>Import bouts and photos from a backup file. Safe to run again: bouts already stored are skipped.</p><a href="/import">Open import →</a></section>
     </div>
   );

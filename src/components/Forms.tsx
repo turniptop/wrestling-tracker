@@ -1,6 +1,6 @@
 "use client";
 import { useActionState, useState } from "react";
-import { loginAction, setupAction, recoverAction, acceptAction, inviteAction, resetLinkAction, type FormState } from "@/app/actions";
+import { loginAction, setupAction, recoverAction, acceptAction, inviteAction, resetLinkAction, cleanupAction, type FormState } from "@/app/actions";
 
 const Err = ({ s }: { s: FormState }) => (s?.error ? <p className="err" role="alert">{s.error}</p> : null);
 
@@ -82,4 +82,8 @@ export function RecoverForm() {
       <button className="primary" disabled={pending}>Set new password</button>
     </form>
   );
+}
+export function CleanupButton() {
+  const [s, act, pending] = useActionState(cleanupAction, undefined);
+  return (<form action={act} className="row"><button className="small" disabled={pending}>{pending ? "Cleaning…" : "Clean up unused photos"}</button>{s?.ok && <span className="good">{s.ok}</span>}</form>);
 }

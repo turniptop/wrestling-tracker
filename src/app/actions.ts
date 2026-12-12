@@ -8,7 +8,7 @@ import { signIn, signOut } from "@/auth";
 import { getViewer, isAdmin, hasNoUsers } from "@/lib/session";
 import {
   createToken, readToken, burnToken, saveUser, getUser, deleteUser, listUsers,
-  findUserByEmail, newId, getSettings, saveSettings,
+  findUserByEmail, newId, getSettings, saveSettings, deleteOrphanMedia,
 } from "@/lib/store";
 import type { Role } from "@/lib/types";
 
@@ -116,4 +116,10 @@ export async function recoverAction(_: FormState, f: FormData): Promise<FormStat
   if (!u || u.role !== "admin") return { error: "No admin account with that email." };
   await saveUser({ ...u, hash: await bcrypt.hash(pw, 10) });
   redirect("/login?welcome=1");
+}
+
+export async function cleanupAction(_: FormState): Promise<FormState> {
+  await adminOnly();
+  const n = await deleteOrphanMedia();
+  return { ok: n ? `Removed ${n} unused photo${n > 1 ? "s" : ""}.` : "Nothing to remove." };
 }

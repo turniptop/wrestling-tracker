@@ -80,3 +80,18 @@ export async function getMedia(path: string, ifNoneMatch?: string) {
   return get(path, { ...A, ifNoneMatch });
 }
 export async function deleteMedia(path: string) { await del(path); }
+
+// Delete photos that no bout refers to (ignores anything uploaded in the last hour, e.g. a photo in an open form).
+export async function deleteOrphanMedia(): Promise<number> {
+  const used = new Set<string>();
+  for (const b of await getBouts()) for (const m of b.media ?? []) if ("id" in m) used.add(`media/${m.id}`);
+  const stale: string[] = [];
+  let cursor: string | undefined;
+  do {
+    const r = await list({ prefix: "media/", cursor, limit: 1000 });
+    for (const x of r.blobs) if (!used.has(x.pathname) && Date.now() - new Date(x.uploadedAt).getTime() > 36e5) stale.push(x.pathname);
+    cursor = r.hasMore ? r.cursor : undefined;
+  } while (cursor);
+  if (stale.length) await del(stale);
+  return stale.length;
+}
