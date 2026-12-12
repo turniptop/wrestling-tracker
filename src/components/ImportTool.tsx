@@ -15,26 +15,32 @@ export default function ImportTool() {
     if (!file) return; setBusy(true); setLog([]);
     try {
       const bk: Backup = JSON.parse(await file.text());
+      const have = await fetch("/api/bouts"); if (!have.ok) throw new Error("couldn’t check existing bouts");
+      const existing = new Set<string>((await have.json()).ids);
+      const todo = bk.bouts.filter((b) => !existing.has(String(b.id)));
+      add(`${bk.bouts.length - todo.length} bouts already there, ${todo.length} to import.`);
+      // only upload photos that the bouts still to import actually use
+      const need = new Set(todo.flatMap((b) => ((b.media as { id?: string }[]) ?? []).map((m) => m.id).filter((x): x is string => !!x)));
       const map: Record<string, string> = {};
-      const ids = Object.keys(bk.files ?? {});
+      const ids = Object.keys(bk.files ?? {}).filter((i) => need.has(i));
       for (let i = 0; i < ids.length; i++) {
         const fd = new FormData(); fd.append("file", new File([toBlob(bk.files[ids[i]])], ids[i] + ".img", { type: bk.files[ids[i]].type }));
         const r = await fetch("/api/media", { method: "POST", body: fd }); const j = await r.json();
         if (!r.ok) throw new Error(`photo ${i + 1}: ${j.error}`);
         map[ids[i]] = j.id; add(`Photo ${i + 1} of ${ids.length} uploaded`);
       }
-      for (const [name, f] of Object.entries(bk.site ?? {})) {
+      if (todo.length === bk.bouts.length) for (const [name, f] of Object.entries(bk.site ?? {})) {
         const fd = new FormData(); fd.append("file", new File([toBlob(f)], name, { type: f.type }));
         const r = await fetch(`/api/media?site=${name}`, { method: "POST", body: fd });
         if (!r.ok) throw new Error(`site image ${name}`); add(`Site image “${name}” uploaded`);
       }
       let n = 0;
-      for (const b of bk.bouts) {
+      for (const b of todo) {
         const media = ((b.media as { id?: string; k: string }[]) ?? []).flatMap((m) => (m.id ? (map[m.id] ? [{ ...m, id: map[m.id] }] : []) : [m]));
         const r = await fetch("/api/bouts?import=1", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...b, media }) });
-        if (!r.ok) throw new Error(`bout ${b.id}`); n++;
+        if (!r.ok) throw new Error(`bout ${b.id} (${r.status})`); n++;
       }
-      add(`Done. ${n} bouts and ${ids.length} photos imported. Only run this once: running it again would duplicate the photos.`);
+      add(`Done. ${n} bouts and ${ids.length} photos imported. Safe to run again: bouts already stored are skipped.`);
     } catch (e) { add("Stopped: " + (e as Error).message); }
     setBusy(false);
   }

@@ -48,7 +48,7 @@ export default async function Admin() {
         <h2>Invite someone</h2>
         <InviteForm />
       </section>
-      <section className="card"><h2>Import from the old tracker</h2><p style={{ margin: "0 0 10px", color: "var(--mute)" }}>One-time import of bouts and photos from a backup file.</p><a href="/import">Open import →</a></section>
+      <section className="card"><h2>Import from the old tracker</h2><p style={{ margin: "0 0 10px", color: "var(--mute)" }}>Import bouts and photos from a backup file. Safe to run again: bouts already stored are skipped.</p><a href="/import">Open import →</a></section>
     </div>
   );
 }

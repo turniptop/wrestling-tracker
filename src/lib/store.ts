@@ -1,7 +1,6 @@
 import "server-only";
 import { put, get, list, del } from "@vercel/blob";
 import { createHash, randomBytes } from "node:crypto";
-import { unstable_cache, revalidateTag } from "next/cache";
 import { type Bout, type User, type Settings, type Token, DEFAULT_SETTINGS } from "./types";
 
 // Everything lives in one PRIVATE Vercel Blob store:
@@ -9,8 +8,10 @@ import { type Bout, type User, type Settings, type Token, DEFAULT_SETTINGS } fro
 const A = { access: "private" as const };
 
 async function readJson<T>(path: string): Promise<T | null> {
-  const r = await get(path, A);
-  if (!r || r.statusCode !== 200) return null;
+  // useCache:false reads straight from storage, so a just-written file is never missed or stale.
+  const r = await get(path, { ...A, useCache: false });
+  if (!r) return null; // genuinely not found
+  if (r.statusCode !== 200) throw new Error(`Unexpected ${r.statusCode} reading ${path}`);
   return JSON.parse(await new Response(r.stream).text()) as T;
 }
 async function writeJson(path: string, data: unknown) {
@@ -28,16 +29,13 @@ async function listAll(prefix: string) {
 export const newId = (p = "") => p + randomBytes(9).toString("base64url");
 
 // ---- bouts ----
-export const getBouts = unstable_cache(
-  async (): Promise<Bout[]> => {
-    const items = await listAll("bouts/");
-    const all = await Promise.all(items.map((b) => readJson<Bout>(b.pathname)));
-    return all.filter((x): x is Bout => !!x);
-  },
-  ["bouts"], { tags: ["bouts"], revalidate: 300 },
-);
-export async function saveBout(b: Bout) { await writeJson(`bouts/${b.id}.json`, b); revalidateTag("bouts", "max"); }
-export async function deleteBout(id: string) { await del(`bouts/${id}.json`); revalidateTag("bouts", "max"); }
+export async function getBouts(): Promise<Bout[]> {
+  const items = await listAll("bouts/");
+  const all = await Promise.all(items.map((b) => readJson<Bout>(b.pathname)));
+  return all.filter((x): x is Bout => !!x);
+}
+export async function saveBout(b: Bout) { await writeJson(`bouts/${b.id}.json`, b); }
+export async function deleteBout(id: string) { await del(`bouts/${id}.json`); }
 export async function getBout(id: string) { return readJson<Bout>(`bouts/${id}.json`); }
 
 // ---- settings ----
