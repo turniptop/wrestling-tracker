@@ -1,6 +1,6 @@
 "use client";
 import { useActionState, useState } from "react";
-import { loginAction, setupAction, acceptAction, inviteAction, resetLinkAction, type FormState } from "@/app/actions";
+import { loginAction, setupAction, recoverAction, acceptAction, inviteAction, resetLinkAction, type FormState } from "@/app/actions";
 
 const Err = ({ s }: { s: FormState }) => (s?.error ? <p className="err" role="alert">{s.error}</p> : null);
 
@@ -13,6 +13,7 @@ export function LoginForm({ welcome }: { welcome: boolean }) {
       <div className="f"><label htmlFor="password">Password</label><input id="password" name="password" type="password" autoComplete="current-password" required /></div>
       <Err s={s} />
       <button className="primary" disabled={pending}>{pending ? "Signing in…" : "Sign in"}</button>
+      <a href="/recover" style={{ fontSize: 14 }}>Forgot password?</a>
     </form>
   );
 }
@@ -69,4 +70,16 @@ export function InviteForm() {
 export function ResetButton({ userId }: { userId: string }) {
   const [s, act, pending] = useActionState(() => resetLinkAction(userId), undefined);
   return (<form action={act} style={{ display: "contents" }}><button className="small" disabled={pending}>Reset password link</button>{s?.link && <div style={{ flexBasis: "100%" }}><LinkBox s={s} /></div>}</form>);
+}
+export function RecoverForm() {
+  const [s, act, pending] = useActionState(recoverAction, undefined);
+  return (
+    <form action={act} className="card stack">
+      <div className="f"><label htmlFor="key">Setup key</label><input id="key" name="key" type="password" required /></div>
+      <div className="f"><label htmlFor="email">Admin email</label><input id="email" name="email" type="email" required /></div>
+      <div className="f"><label htmlFor="password">New password (8+ characters)</label><input id="password" name="password" type="password" autoComplete="new-password" required minLength={8} /></div>
+      <Err s={s} />
+      <button className="primary" disabled={pending}>Set new password</button>
+    </form>
+  );
 }

@@ -1,5 +1,6 @@
 "use server";
 import bcrypt from "bcryptjs";
+import { timingSafeEqual } from "node:crypto";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { AuthError } from "next-auth";
@@ -102,4 +103,17 @@ export async function settingsAction(f: FormData) {
     subtitle: String(f.get("subtitle") ?? s.subtitle).trim().slice(0, 80),
   });
   revalidatePath("/"); revalidatePath("/admin");
+}
+
+// Admin lockout recovery: the SETUP_KEY env var holder can set a new password for an existing admin.
+export async function recoverAction(_: FormState, f: FormData): Promise<FormState> {
+  const key = process.env.SETUP_KEY ?? "", given = String(f.get("key") ?? "");
+  const a = Buffer.from(key), b = Buffer.from(given);
+  if (!key || a.length !== b.length || !timingSafeEqual(a, b)) return { error: "Wrong setup key." };
+  const pw = String(f.get("password") ?? "");
+  if (!strongEnough(pw)) return { error: "Password needs at least 8 characters." };
+  const u = await findUserByEmail(email(f.get("email")));
+  if (!u || u.role !== "admin") return { error: "No admin account with that email." };
+  await saveUser({ ...u, hash: await bcrypt.hash(pw, 10) });
+  redirect("/login?welcome=1");
 }
