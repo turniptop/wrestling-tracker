@@ -1,97 +1,113 @@
 import "server-only";
-import { put, get, list, del } from "@vercel/blob";
+import postgres from "postgres";
 import { createHash, randomBytes } from "node:crypto";
 import { type Bout, type User, type Settings, type Token, DEFAULT_SETTINGS } from "./types";
 
-// Everything lives in one PRIVATE Vercel Blob store:
-//   bouts/<id>.json  users/<id>.json  tokens/<sha256>.json  settings.json  media/<id>  site/<name>
-const A = { access: "private" as const };
+// Everything lives in the `wrestling` schema of a Postgres database (Supabase), reached with a login
+// that can only see that schema. Tables: bouts, users, tokens, settings, media (photos + site/{seal,logo}).
+// DATABASE_URL should be the Supabase transaction pooler URL (port 6543); prepare:false is required there.
+const g = globalThis as unknown as { __wrestlingSql?: postgres.Sql };
+const sql = (g.__wrestlingSql ??= postgres(process.env.DATABASE_URL ?? "", {
+  prepare: false, max: 3, idle_timeout: 20, connection: { search_path: "wrestling" },
+}));
 
-async function readJson<T>(path: string): Promise<T | null> {
-  // useCache:false reads straight from storage, so a just-written file is never missed or stale.
-  const r = await get(path, { ...A, useCache: false });
-  if (!r) return null; // genuinely not found
-  if (r.statusCode !== 200) throw new Error(`Unexpected ${r.statusCode} reading ${path}`);
-  return JSON.parse(await new Response(r.stream).text()) as T;
-}
-async function writeJson(path: string, data: unknown) {
-  await put(path, JSON.stringify(data), { ...A, allowOverwrite: true, addRandomSuffix: false, contentType: "application/json" });
-}
-async function listAll(prefix: string) {
-  const out: { pathname: string }[] = [];
-  let cursor: string | undefined;
-  do {
-    const r = await list({ prefix, cursor, limit: 1000 });
-    out.push(...r.blobs); cursor = r.hasMore ? r.cursor : undefined;
-  } while (cursor);
-  return out;
-}
 export const newId = (p = "") => p + randomBytes(9).toString("base64url");
 
 // ---- bouts ----
 export async function getBouts(): Promise<Bout[]> {
-  const items = await listAll("bouts/");
-  const all = await Promise.all(items.map((b) => readJson<Bout>(b.pathname)));
-  return all.filter((x): x is Bout => !!x);
+  const rows = await sql<{ data: Bout }[]>`select data from wrestling.bouts`;
+  return rows.map((r) => r.data);
 }
-export async function saveBout(b: Bout) { await writeJson(`bouts/${b.id}.json`, b); }
-export async function deleteBout(id: string) { await del(`bouts/${id}.json`); }
-export async function getBout(id: string) { return readJson<Bout>(`bouts/${id}.json`); }
+export async function saveBout(b: Bout) {
+  await sql`insert into wrestling.bouts (id, data) values (${b.id}, ${sql.json(b)})
+            on conflict (id) do update set data = excluded.data, updated_at = now()`;
+}
+export async function deleteBout(id: string) { await sql`delete from wrestling.bouts where id = ${id}`; }
+export async function getBout(id: string) {
+  const [r] = await sql<{ data: Bout }[]>`select data from wrestling.bouts where id = ${id}`;
+  return r?.data ?? null;
+}
 
 // ---- settings ----
 export async function getSettings(): Promise<Settings> {
-  return { ...DEFAULT_SETTINGS, ...((await readJson<Settings>("settings.json")) ?? {}) };
+  const [r] = await sql<{ data: Settings }[]>`select data from wrestling.settings where id = 1`;
+  return { ...DEFAULT_SETTINGS, ...(r?.data ?? {}) };
 }
-export async function saveSettings(s: Settings) { await writeJson("settings.json", s); }
+export async function saveSettings(s: Settings) {
+  await sql`insert into wrestling.settings (id, data) values (1, ${sql.json(s)})
+            on conflict (id) do update set data = excluded.data`;
+}
 
 // ---- users ----
 export async function listUsers(): Promise<User[]> {
-  const items = await listAll("users/");
-  const all = await Promise.all(items.map((b) => readJson<User>(b.pathname)));
-  return all.filter((x): x is User => !!x).sort((a, b) => a.createdAt - b.createdAt);
+  const rows = await sql<{ data: User }[]>`select data from wrestling.users`;
+  return rows.map((r) => r.data).sort((a, b) => a.createdAt - b.createdAt);
 }
-export async function getUser(id: string) { return readJson<User>(`users/${id}.json`); }
+export async function countUsers() {
+  const [r] = await sql<{ n: number }[]>`select count(*)::int as n from wrestling.users`;
+  return r.n;
+}
+export async function getUser(id: string) {
+  const [r] = await sql<{ data: User }[]>`select data from wrestling.users where id = ${id}`;
+  return r?.data ?? null;
+}
 export async function findUserByEmail(email: string) {
-  const e = email.trim().toLowerCase();
-  return (await listUsers()).find((u) => u.email === e) ?? null;
+  const [r] = await sql<{ data: User }[]>`select data from wrestling.users where email = ${email.trim().toLowerCase()}`;
+  return r?.data ?? null;
 }
-export async function saveUser(u: User) { await writeJson(`users/${u.id}.json`, u); }
-export async function deleteUser(id: string) { await del(`users/${id}.json`); }
+export async function saveUser(u: User) {
+  await sql`insert into wrestling.users (id, email, data) values (${u.id}, ${u.email}, ${sql.json(u)})
+            on conflict (id) do update set email = excluded.email, data = excluded.data`;
+}
+export async function deleteUser(id: string) { await sql`delete from wrestling.users where id = ${id}`; }
 
 // ---- invite / reset tokens (only a hash is stored) ----
 const th = (t: string) => createHash("sha256").update(t).digest("hex");
 export async function createToken(t: Omit<Token, "expires">, days = 7) {
   const raw = randomBytes(24).toString("base64url");
-  await writeJson(`tokens/${th(raw)}.json`, { ...t, expires: Date.now() + days * 864e5 });
+  const tok: Token = { ...t, expires: Date.now() + days * 864e5 };
+  await sql`delete from wrestling.tokens where expires_at < now()`;
+  await sql`insert into wrestling.tokens (hash, data, expires_at) values (${th(raw)}, ${sql.json(tok)}, ${new Date(tok.expires)})`;
   return raw;
 }
 export async function readToken(raw: string): Promise<Token | null> {
   if (!/^[\w-]{20,}$/.test(raw)) return null;
-  const t = await readJson<Token>(`tokens/${th(raw)}.json`);
-  return t && t.expires > Date.now() ? t : null;
+  const [r] = await sql<{ data: Token }[]>`select data from wrestling.tokens where hash = ${th(raw)} and expires_at > now()`;
+  return r?.data ?? null;
 }
-export async function burnToken(raw: string) { await del(`tokens/${th(raw)}.json`); }
+export async function burnToken(raw: string) { await sql`delete from wrestling.tokens where hash = ${th(raw)}`; }
 
-// ---- media ----
+// ---- media (bout photos and site images) ----
 export async function putMedia(path: string, file: Blob, contentType: string) {
-  await put(path, file, { ...A, allowOverwrite: true, addRandomSuffix: false, contentType });
+  const bytes = Buffer.from(await file.arrayBuffer());
+  const etag = `"${createHash("sha256").update(bytes).digest("hex").slice(0, 32)}"`;
+  await sql`insert into wrestling.media (path, content_type, bytes, etag) values (${path}, ${contentType}, ${bytes}, ${etag})
+            on conflict (path) do update set content_type = excluded.content_type, bytes = excluded.bytes,
+              etag = excluded.etag, uploaded_at = now()`;
 }
-export async function getMedia(path: string, ifNoneMatch?: string) {
-  return get(path, { ...A, ifNoneMatch });
+export type MediaResult = { notModified: true; etag: string } | { notModified: false; etag: string; contentType: string; bytes: Buffer };
+export async function getMedia(path: string, ifNoneMatch?: string): Promise<MediaResult | null> {
+  if (ifNoneMatch) {
+    const [m] = await sql<{ etag: string }[]>`select etag from wrestling.media where path = ${path}`;
+    if (!m) return null;
+    if (m.etag === ifNoneMatch) return { notModified: true, etag: m.etag };
+  }
+  const [r] = await sql<{ etag: string; content_type: string; bytes: Buffer }[]>`
+    select etag, content_type, bytes from wrestling.media where path = ${path}`;
+  return r ? { notModified: false, etag: r.etag, contentType: r.content_type, bytes: r.bytes } : null;
 }
-export async function deleteMedia(path: string) { await del(path); }
+export async function deleteMedia(path: string) { await sql`delete from wrestling.media where path = ${path}`; }
+export async function listMediaPaths(): Promise<string[]> {
+  return (await sql<{ path: string }[]>`select path from wrestling.media`).map((r) => r.path);
+}
 
 // Delete photos that no bout refers to (ignores anything uploaded in the last hour, e.g. a photo in an open form).
 export async function deleteOrphanMedia(): Promise<number> {
   const used = new Set<string>();
   for (const b of await getBouts()) for (const m of b.media ?? []) if ("id" in m) used.add(`media/${m.id}`);
-  const stale: string[] = [];
-  let cursor: string | undefined;
-  do {
-    const r = await list({ prefix: "media/", cursor, limit: 1000 });
-    for (const x of r.blobs) if (!used.has(x.pathname) && Date.now() - new Date(x.uploadedAt).getTime() > 36e5) stale.push(x.pathname);
-    cursor = r.hasMore ? r.cursor : undefined;
-  } while (cursor);
-  if (stale.length) await del(stale);
+  const rows = await sql<{ path: string }[]>`
+    select path from wrestling.media where path like 'media/%' and uploaded_at < now() - interval '1 hour'`;
+  const stale = rows.map((r) => r.path).filter((p) => !used.has(p));
+  if (stale.length) await sql`delete from wrestling.media where path = any(${stale})`;
   return stale.length;
 }

@@ -1,7 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { auth } from "@/auth";
-import { getUser, getSettings, listUsers } from "./store";
+import { getUser, getSettings, countUsers } from "./store";
 import type { Role } from "./types";
 
 export type Viewer = { id: string; name: string; email: string; role: Role } | null;
@@ -17,4 +17,4 @@ export const getViewer = cache(async (): Promise<Viewer> => {
 export const canView = async (v: Viewer) => !!v || (await getSettings()).publicAccess;
 export const canEdit = (v: Viewer) => v?.role === "admin" || v?.role === "editor";
 export const isAdmin = (v: Viewer) => v?.role === "admin";
-export const hasNoUsers = async () => (await listUsers()).length === 0;
+export const hasNoUsers = async () => (await countUsers()) === 0;

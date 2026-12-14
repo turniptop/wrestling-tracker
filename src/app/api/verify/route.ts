@@ -1,6 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
-import { list } from "@vercel/blob";
-import { getBouts, getSettings, listUsers } from "@/lib/store";
+import { getBouts, getSettings, listUsers, listMediaPaths } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 
@@ -13,12 +12,8 @@ export async function GET(req: Request) {
   const a = Buffer.from(want), b = Buffer.from(got);
   if (a.length !== b.length || !timingSafeEqual(a, b)) return new Response("Unauthorized", { status: 401 });
 
-  const [bouts, settings, users] = await Promise.all([getBouts(), getSettings(), listUsers()]);
-  const have = new Set<string>();
-  for (const prefix of ["media/", "site/"]) {
-    let cursor: string | undefined;
-    do { const r = await list({ prefix, cursor, limit: 1000 }); r.blobs.forEach((x) => have.add(x.pathname)); cursor = r.hasMore ? r.cursor : undefined; } while (cursor);
-  }
+  const [bouts, settings, users, paths] = await Promise.all([getBouts(), getSettings(), listUsers(), listMediaPaths()]);
+  const have = new Set(paths);
   const seasons: Record<string, { bouts: number; wins: number; losses: number; noResult: number }> = {};
   const missingMedia: { bout: string; media: string }[] = [];
   const used = new Set<string>();
