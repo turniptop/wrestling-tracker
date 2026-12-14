@@ -6,7 +6,7 @@ Match results for one wrestler, shared by invite. Next.js + Auth.js, data and ph
 - First run: open `/setup` and create the first admin using the `SETUP_KEY` env var.
 - Admins invite people at `/admin`: it makes a one-time link; the person opens it and picks a password.
 - Env vars: `AUTH_SECRET`, `SETUP_KEY`, `DATABASE_URL`, optional `NEXT_PUBLIC_SITE_URL` (used in invite links), optional `VERIFY_TOKEN` (for `/api/verify`).
-- `DATABASE_URL` is the Supabase **transaction pooler** URL (port 6543) for the `wrestling_app` login: `postgresql://wrestling_app.<project-ref>:<password>@<pooler-host>:6543/postgres`. That login can only reach the `wrestling` schema.
+- `DATABASE_URL` is the Supabase **transaction pooler** URL (port 6543) for the `wrestling_app` login: `postgresql://wrestling_app.<project-ref>:<password>@aws-2-us-east-1.pooler.supabase.com:6543/postgres` (the Civilization project is on the `aws-2` pooler cluster; the wrong cluster answers "tenant/user not found"). That login can only reach the `wrestling` schema.
 - Tables in schema `wrestling`: `bouts`, `users`, `tokens`, `settings`, `media` (photos and `site/{seal,logo}` stored as bytes).
 - `/import` loads a backup file from the old single-page tracker (bouts + photos).
 
