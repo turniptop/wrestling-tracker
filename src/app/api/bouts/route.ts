@@ -1,4 +1,4 @@
-import { getViewer, canEdit, isAdmin } from "@/lib/session";
+import { getViewer, canEdit, canView, isAdmin } from "@/lib/session";
 import { saveBout, newId, getBouts } from "@/lib/store";
 import { cleanBout } from "@/lib/validate";
 
@@ -15,8 +15,10 @@ export async function POST(req: Request) {
   return Response.json(b);
 }
 
-// Admin only: ids of stored bouts (lets the importer skip ones already there).
+// Anyone who can see the tracker: the current bouts, so open pages can pick up matches added elsewhere.
+// `ids` is what the importer uses to skip bouts already stored.
 export async function GET() {
-  if (!isAdmin(await getViewer())) return Response.json({ error: "Not allowed" }, { status: 403 });
-  return Response.json({ ids: (await getBouts()).map((b) => b.id) });
+  if (!(await canView(await getViewer()))) return Response.json({ error: "Not allowed" }, { status: 403 });
+  const bouts = await getBouts();
+  return Response.json({ bouts, ids: bouts.map((b) => b.id) }, { headers: { "Cache-Control": "no-store" } });
 }

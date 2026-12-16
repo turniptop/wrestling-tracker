@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useState, useRef } from "react";
+import { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import type { Bout, Media, Settings } from "@/lib/types";
 import { logoutAction } from "@/app/actions";
@@ -41,6 +41,30 @@ export default function Tracker({ bouts: initial, settings, editor, userName, ad
   const [view, setView] = useState<Bout | null>(null);
   const [toast, setToast] = useState(""); const linkRef = useRef<HTMLInputElement>(null);
   const say = (m: string) => { setToast(m); setTimeout(() => setToast(""), 2600); };
+
+  // Fetch the latest bouts. Home-screen web apps on iPhone resume where they left off instead of
+  // reloading, so we refresh whenever the app comes back to the front, plus on the Refresh button.
+  const [refreshing, setRefreshing] = useState(false);
+  const lastFetch = useRef(Date.now());
+  const refresh = useCallback(async (manual = false) => {
+    lastFetch.current = Date.now();
+    if (manual) setRefreshing(true);
+    try {
+      const r = await fetch("/api/bouts", { cache: "no-store" });
+      if (!r.ok) throw new Error();
+      const j = await r.json();
+      if (Array.isArray(j.bouts)) setBouts(j.bouts);
+      if (manual) say("Up to date");
+    } catch { if (manual) say("Couldn’t refresh — check your connection"); }
+    finally { if (manual) setRefreshing(false); }
+  }, []);
+  useEffect(() => {
+    const onShow = () => { if (document.visibilityState === "visible" && Date.now() - lastFetch.current > 5000) refresh(); };
+    document.addEventListener("visibilitychange", onShow);
+    window.addEventListener("pageshow", onShow);
+    window.addEventListener("focus", onShow);
+    return () => { document.removeEventListener("visibilitychange", onShow); window.removeEventListener("pageshow", onShow); window.removeEventListener("focus", onShow); };
+  }, [refresh]);
 
   const curSeason = season === "all" || seasons.includes(season) ? season : seasons[0] || season;
   const inSeason = curSeason === "all" ? bouts : bouts.filter((b) => b.s === curSeason);
@@ -132,6 +156,7 @@ export default function Tracker({ bouts: initial, settings, editor, userName, ad
       </header>
       <section className="wrap">
         <div className="who-bar" style={{ color: "var(--mute)", margin: "10px 0 0", justifyContent: "flex-end" }}>
+          <button type="button" onClick={() => refresh(true)} disabled={refreshing} style={{ color: "var(--acc)" }}>{refreshing ? "Refreshing…" : "Refresh"}</button>
           {userName ? <><span>{userName}</span>{admin && <a href="/admin" style={{ color: "var(--acc)" }}>Manage</a>}<form action={logoutAction} style={{ display: "inline" }}><LogoutBtn /></form></> : <a href="/login" style={{ color: "var(--acc)" }}>Sign in</a>}
         </div>
         <div className="bar">
