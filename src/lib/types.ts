@@ -7,6 +7,8 @@ export type Bout = {
   s: string; date: string; wt: number | ""; pts: number | "";
   r: "W" | "L" | "N"; how: string; ev: string; opp: string; sch: string; sc: string;
   media?: Media[];
+  // true = individual event, left out of team points. Missing/false = team bout (the default).
+  ind?: boolean;
 };
 export type User = { id: string; email: string; name: string; role: Role; hash: string; createdAt: number };
 export type Settings = { publicAccess: boolean; title: string; subtitle: string };

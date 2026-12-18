@@ -13,5 +13,5 @@ export function cleanBout(x: unknown, id: string): Bout | null {
   const date = /^\d{4}-\d{2}-\d{2}$/.test(str(o.date)) ? str(o.date) : "";
   const s = str(o.s, 12);
   if (!date && !s) return null;
-  return { id, s, date, wt: num(o.wt), pts: num(o.pts), r, how: str(o.how, 40), ev: str(o.ev), opp: str(o.opp), sch: str(o.sch), sc: str(o.sc, 40), media };
+  return { id, s, date, wt: num(o.wt), pts: num(o.pts), r, how: str(o.how, 40), ev: str(o.ev), opp: str(o.opp), sch: str(o.sch), sc: str(o.sc, 40), media, ...(o.ind === true ? { ind: true } : {}) };
 }
