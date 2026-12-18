@@ -74,6 +74,9 @@ button{cursor:pointer;min-height:44px;border-radius:10px;border:0}
 .f{display:grid;gap:4px}.f.full{grid-column:1/-1}
 .f label{font-size:14px;font-weight:600;color:var(--mute)}
 .f input,.f select{min-height:46px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg);width:100%}
+.f .tp{min-height:46px;display:flex;align-items:center;font-weight:700;color:var(--acc)}
+.f label.chk{display:flex;align-items:center;gap:10px;font-weight:500;color:inherit;cursor:pointer}
+.f label.chk input{width:22px;min-height:22px;height:22px;margin:0;padding:0;flex:none}
 .wl{display:grid;grid-template-columns:1fr 1fr 1.25fr;gap:8px}.wl button.nr{font-size:17px;line-height:1.1}.wl button.nr[aria-pressed=true]{background:var(--mute);border-color:var(--mute);color:var(--bg)}
 .wl button{border:2px solid var(--line);background:var(--bg);font-family:var(--font-cond);font-size:22px;font-weight:700}
 .wl button[aria-pressed=true]{background:var(--mat);border-color:var(--gold);color:var(--gold)}
