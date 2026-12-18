@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import type { Bout, Media, Settings } from "@/lib/types";
 import { logoutAction } from "@/app/actions";
+import { teamPoints } from "@/lib/points";
 
 const ABBR: Record<string, string> = { "Fall (pin)": "Pin", "Tech fall": "TF", "Major decision": "MD", Decision: "Dec", Forfeit: "FF", "Injury default": "Inj", Disqualification: "DQ" };
 const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
@@ -25,7 +26,7 @@ async function shrinkImage(f: File): Promise<File> {
   return new File([blob], f.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" });
 }
 
-type Draft = { id?: string; date: string; s: string; wt: string; pts: string; r: "W" | "L" | "N"; how: string; ev: string; opp: string; sch: string; sc: string; media: Media[] };
+type Draft = { id?: string; date: string; s: string; wt: string; pts: string; ind: boolean; r: "W" | "L" | "N"; how: string; ev: string; opp: string; sch: string; sc: string; media: Media[] };
 
 export default function Tracker({ bouts: initial, settings, editor, userName, admin }: { bouts: Bout[]; settings: Settings; editor: boolean; userName: string | null; admin: boolean }) {
   const router = useRouter();
@@ -70,7 +71,7 @@ export default function Tracker({ bouts: initial, settings, editor, userName, ad
   const inSeason = curSeason === "all" ? bouts : bouts.filter((b) => b.s === curSeason);
   const w = inSeason.filter((x) => x.r === "W"), l = inSeason.filter((x) => x.r === "L").length;
   const cnt = (k: string) => w.filter((x) => x.how === k).length;
-  const pts = inSeason.reduce((a, x) => a + (+x.pts || 0), 0);
+  const pts = inSeason.reduce((a, x) => a + teamPoints(x), 0);
   const ql = q.trim().toLowerCase();
   const rows = sortBouts(inSeason).filter((x) => (filter === "all" || x.r === filter) && (!ql || [x.opp, x.sch, x.ev].join(" ").toLowerCase().includes(ql)));
   const groups: { k: string; ev: string; items: Bout[] }[] = [];
@@ -80,8 +81,8 @@ export default function Tracker({ bouts: initial, settings, editor, userName, ad
   const open = (x?: Bout) => {
     const last = sortBouts(bouts.filter((b) => b.wt))[0];
     setErr(""); setMstat(""); setConfirmDel(false);
-    setDraft(x ? { id: x.id, date: x.date, s: x.s, wt: String(x.wt ?? ""), pts: String(x.pts ?? ""), r: x.r, how: x.how, ev: x.ev, opp: x.opp, sch: x.sch, sc: x.sc, media: x.media ?? [] }
-      : { date: todayStr(), s: seasonOf(todayStr()), wt: String(last?.wt ?? ""), pts: "", r: "W", how: "Decision", ev: "", opp: "", sch: "", sc: "", media: [] });
+    setDraft(x ? { id: x.id, date: x.date, s: x.s, wt: String(x.wt ?? ""), pts: String(x.pts ?? ""), ind: !!x.ind, r: x.r, how: x.how, ev: x.ev, opp: x.opp, sch: x.sch, sc: x.sc, media: x.media ?? [] }
+      : { date: todayStr(), s: seasonOf(todayStr()), wt: String(last?.wt ?? ""), pts: "", ind: false, r: "W", how: "Decision", ev: "", opp: "", sch: "", sc: "", media: [] });
   };
   const up = (p: Partial<Draft>) => setDraft((d) => (d ? { ...d, ...p } : d));
 
@@ -135,7 +136,7 @@ export default function Tracker({ bouts: initial, settings, editor, userName, ad
         <div className="res">
           <span className={`badge ${x.r}`}>{x.r === "N" ? "No result" : x.r}{x.how ? " · " + (ABBR[x.how] || x.how) : ""}</span>
           {x.sc && <span className="sc">{x.sc}</span>}
-          {!!x.pts && <span className="pt">+{x.pts} team pts</span>}
+          {x.ind ? <span className="pt">Individual</span> : !!teamPoints(x) && <span className="pt">+{teamPoints(x)} team pts</span>}
           {!!x.media?.length && <span className="mc">{mediaLabel(x.media)}</span>}
         </div>
       </button>
@@ -172,7 +173,7 @@ export default function Tracker({ bouts: initial, settings, editor, userName, ad
           {rows.length ? groups.map((g) => {
             if (!g.ev) return card(g.items[0]);
             const all = inSeason.filter((x) => x.ev === g.ev && x.s === g.items[0].s && (x.date || "") === (g.items[0].date || ""));
-            const gw = all.filter((x) => x.r === "W").length, gl = all.filter((x) => x.r === "L").length, gp = all.reduce((a, x) => a + (+x.pts || 0), 0);
+            const gw = all.filter((x) => x.r === "W").length, gl = all.filter((x) => x.r === "L").length, gp = all.reduce((a, x) => a + teamPoints(x), 0);
             return <div className="grp" key={g.k}><div className="gh"><h2>{g.ev}</h2><span>{gw}–{gl}{gp ? ` · ${gp} team pts` : ""}</span></div>{g.items.map(card)}</div>;
           }) : <p className="empty">{inSeason.length ? "No bouts match." : editor ? "No bouts yet. Tap “+ Add bout” after his next match." : "No bouts yet."}</p>}
         </div>
@@ -191,13 +192,14 @@ export default function Tracker({ bouts: initial, settings, editor, userName, ad
               <div className="f"><label htmlFor="fDate">Date</label><input id="fDate" type="date" value={draft.date} onChange={(e) => up({ date: e.target.value, s: seasonOf(e.target.value) || draft.s })} /></div>
               <div className="f"><label htmlFor="fSeason">Season</label><input id="fSeason" list="seasons" autoComplete="off" placeholder="e.g. 2026-27" value={draft.s} onChange={(e) => up({ s: e.target.value })} /><datalist id="seasons">{uniq("s").map((s) => <option key={s} value={s} />)}</datalist></div>
               <div className="f"><label htmlFor="fWt">Weight (lbs)</label><input id="fWt" type="number" inputMode="numeric" min={50} max={300} placeholder="e.g. 157" value={draft.wt} onChange={(e) => up({ wt: e.target.value })} /></div>
-              <div className="f"><label htmlFor="fPts">Team points</label><input id="fPts" type="number" inputMode="numeric" min={0} max={99} placeholder="e.g. 6" value={draft.pts} onChange={(e) => up({ pts: e.target.value })} /></div>
+              <div className="f"><label>Team points</label><div className="tp">{draft.ind ? "Not counted" : `+${teamPoints(draft)}`}</div></div>
               <div className="f full"><label>Final result</label><div className="wl">
                 <button type="button" aria-pressed={draft.r === "W"} onClick={() => up({ r: "W" })}>Win</button>
                 <button type="button" className="lo" aria-pressed={draft.r === "L"} onClick={() => up({ r: "L" })}>Loss</button>
                 <button type="button" className="nr" aria-pressed={draft.r === "N"} onClick={() => up({ r: "N" })}>Not recorded</button></div></div>
               <div className="f full"><label htmlFor="fHow">How</label><select id="fHow" value={draft.how} onChange={(e) => up({ how: e.target.value })}>
                 {["Fall (pin)", "Tech fall", "Major decision", "Decision", "Forfeit", "Injury default", "Disqualification"].map((o) => <option key={o}>{o}</option>)}<option value="">Not recorded</option></select></div>
+              <div className="f full"><label className="chk"><input type="checkbox" checked={draft.ind} onChange={(e) => up({ ind: e.target.checked })} /> Individual event (don’t count toward team points)</label></div>
               <div className="f full"><label htmlFor="fEv">Event or tournament (optional)</label><input id="fEv" list="events" autoComplete="off" placeholder="Leave blank for a dual" value={draft.ev} onChange={(e) => up({ ev: e.target.value })} /><datalist id="events">{uniq("ev").map((s) => <option key={s} value={s} />)}</datalist></div>
               <div className="f full"><label htmlFor="fOpp">Competitor</label><input id="fOpp" autoComplete="off" placeholder="Opponent's name" value={draft.opp} onChange={(e) => up({ opp: e.target.value })} /></div>
               <div className="f full"><label htmlFor="fSch">Competitor school</label><input id="fSch" list="schools" autoComplete="off" placeholder="School" value={draft.sch} onChange={(e) => up({ sch: e.target.value })} /><datalist id="schools">{uniq("sch").map((s) => <option key={s} value={s} />)}</datalist></div>
@@ -224,7 +226,7 @@ export default function Tracker({ bouts: initial, settings, editor, userName, ad
         <div className="ov" onClick={(e) => e.target === e.currentTarget && setView(null)}>
           <div className="sheet">
             <h2>{view.opp || "Opponent not recorded"}</h2>
-            <p style={{ color: "var(--mute)", margin: "0 0 10px" }}>{[view.date, view.sch, view.wt ? view.wt + " lbs" : "", view.ev, view.sc && "Score " + view.sc, view.r === "N" ? "No result" : view.r === "W" ? "Win" : "Loss", view.how].filter(Boolean).join(" · ")}</p>
+            <p style={{ color: "var(--mute)", margin: "0 0 10px" }}>{[view.date, view.sch, view.wt ? view.wt + " lbs" : "", view.ev, view.sc && "Score " + view.sc, view.r === "N" ? "No result" : view.r === "W" ? "Win" : "Loss", view.how, view.ind ? "Individual event" : teamPoints(view) ? `+${teamPoints(view)} team pts` : ""].filter(Boolean).join(" · ")}</p>
             <div className="media">{(view.media ?? []).map((m, i) => m.k === "link"
               ? <div className="mi ln" key={i}><a href={m.url} target="_blank" rel="noopener noreferrer">{m.name || "Video link"}</a></div>
               : <div className="mi" key={i}>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={murl(m.id)} alt="Bout photo" loading="lazy" /><button type="button" className="open" aria-label="Open" onClick={() => setLb(m.id)} /></div>)}</div>
