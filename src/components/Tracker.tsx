@@ -130,7 +130,7 @@ export default function Tracker({ bouts: initial, settings, editor, userName, ad
     const [y, m, dd] = x.date ? x.date.split("-") : [];
     const sub = [x.sch, x.wt ? x.wt + " lbs" : ""].filter(Boolean).join(" · ");
     return (
-      <button key={x.id} className="bout" onClick={() => (editor ? open(x) : setView(x))}>
+      <button key={x.id} className="bout" onClick={() => setView(x)}>
         {x.date ? <div className="d"><span className="num">{+dd}</span><small>{MON[+m - 1]} ’{y.slice(2)}</small></div> : <div className="d nd"><span className="num">—</span><small>No date</small></div>}
         <div className="who">{x.opp ? <b>{x.opp}</b> : <b className="unk">Opponent not recorded</b>}<span>{sub || "—"}</span></div>
         <div className="res">
@@ -222,7 +222,7 @@ export default function Tracker({ bouts: initial, settings, editor, userName, ad
           </form>
         </div>
       )}
-      {view && !editor && (
+      {view && (
         <div className="ov" onClick={(e) => e.target === e.currentTarget && setView(null)}>
           <div className="sheet">
             <h2>{view.opp || "Opponent not recorded"}</h2>
@@ -230,7 +230,7 @@ export default function Tracker({ bouts: initial, settings, editor, userName, ad
             <div className="media">{(view.media ?? []).map((m, i) => m.k === "link"
               ? <div className="mi ln" key={i}><a href={m.url} target="_blank" rel="noopener noreferrer">{m.name || "Video link"}</a></div>
               : <div className="mi" key={i}>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={murl(m.id)} alt="Bout photo" loading="lazy" /><button type="button" className="open" aria-label="Open" onClick={() => setLb(m.id)} /></div>)}</div>
-            <div className="acts"><button type="button" className="cancel" onClick={() => setView(null)}>Close</button></div>
+            <div className="acts"><button type="button" className="cancel" onClick={() => setView(null)}>Close</button>{editor && <button type="button" className="save" onClick={() => { const b = view; setView(null); open(b); }}>Edit bout</button>}</div>
           </div>
         </div>
       )}
